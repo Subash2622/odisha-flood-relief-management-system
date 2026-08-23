@@ -6,10 +6,39 @@
  */
 import { useState } from 'react';
 import { useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Card, CardContent, TextField, Button, Typography, Alert, Link, Grid } from '@mui/material';
+import {
+  Box, Card, CardContent, TextField, Button, Typography, Alert, Link, Grid,
+  Tooltip, InputAdornment, IconButton,
+} from '@mui/material';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useForm } from 'react-hook-form';
 import { authApi } from '../api/services';
 import PageHeader from '../components/common/PageHeader';
+
+const FIELD_RULES = {
+  username: 'Alphanumeric only, and must include at least one uppercase letter (e.g. User123).',
+  fullName: 'Enter your full name as it should appear on your profile.',
+  email: 'Only Gmail addresses are allowed (must end with @gmail.com).',
+  password: 'Minimum 8 characters, with letters, numbers, and at least one symbol (e.g. Pass@123).',
+  phone: 'Optional. Enter a valid phone number if you want to share one.',
+  address: 'Optional. Enter your address if you want to share it.',
+};
+
+const USERNAME_PATTERN = /^(?=.*[A-Z])[A-Za-z0-9]+$/;
+const GMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@gmail\.com$/i;
+const PASSWORD_PATTERN = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+
+function InfoHint({ title }) {
+  return (
+    <InputAdornment position="end">
+      <Tooltip title={title} arrow placement="top">
+        <IconButton size="small" tabIndex={-1} edge="end" aria-label="Field requirements">
+          <InfoOutlinedIcon fontSize="small" color="action" />
+        </IconButton>
+      </Tooltip>
+    </InputAdornment>
+  );
+}
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -18,7 +47,7 @@ export default function RegisterPage() {
     handleSubmit,
     formState: { errors },
   } = useForm({
-    mode: 'onSubmit',
+    mode: 'onChange',
     defaultValues: {
       username: '',
       fullName: '',
@@ -39,7 +68,7 @@ export default function RegisterPage() {
       await authApi.register({
         username: data.username.trim(),
         fullName: data.fullName.trim(),
-        email: data.email.trim(),
+        email: data.email.trim().toLowerCase(),
         password: data.password,
         phone: data.phone?.trim() || null,
         address: data.address?.trim() || null,
@@ -60,13 +89,13 @@ export default function RegisterPage() {
   };
 
   const onInvalid = () => {
-    setError('Please fill all required fields correctly (password min 6 characters).');
+    setError('Please fix the highlighted fields. Hover the (i) icon on each field to see the required rules.');
   };
 
   return (
     <Box maxWidth={500} mx="auto">
       <PageHeader title="Register" subtitle="Create your account" />
-      {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
+      {error && <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
       {success && (
         <Alert severity="success" sx={{ mb: 2 }}>
           Registration successful! Redirecting to login...
@@ -82,8 +111,16 @@ export default function RegisterPage() {
                   label="Username"
                   InputLabelProps={{ shrink: true }}
                   error={!!errors.username}
-                  helperText={errors.username ? 'Username is required (min 3 chars)' : ''}
-                  {...register('username', { required: true, minLength: 3 })}
+                  helperText={errors.username?.message || ''}
+                  InputProps={{ endAdornment: <InfoHint title={FIELD_RULES.username} /> }}
+                  {...register('username', {
+                    required: 'Username is required',
+                    minLength: { value: 3, message: 'Username must be at least 3 characters' },
+                    pattern: {
+                      value: USERNAME_PATTERN,
+                      message: 'Must be alphanumeric with at least one uppercase letter',
+                    },
+                  })}
                 />
               </Grid>
               <Grid item xs={12} sm={6}>
@@ -92,8 +129,9 @@ export default function RegisterPage() {
                   label="Full Name"
                   InputLabelProps={{ shrink: true }}
                   error={!!errors.fullName}
-                  helperText={errors.fullName ? 'Full name is required' : ''}
-                  {...register('fullName', { required: true })}
+                  helperText={errors.fullName?.message || ''}
+                  InputProps={{ endAdornment: <InfoHint title={FIELD_RULES.fullName} /> }}
+                  {...register('fullName', { required: 'Full name is required' })}
                 />
               </Grid>
               <Grid item xs={12}>
@@ -103,10 +141,14 @@ export default function RegisterPage() {
                   type="email"
                   InputLabelProps={{ shrink: true }}
                   error={!!errors.email}
-                  helperText={errors.email ? 'Valid email is required' : ''}
+                  helperText={errors.email?.message || ''}
+                  InputProps={{ endAdornment: <InfoHint title={FIELD_RULES.email} /> }}
                   {...register('email', {
-                    required: true,
-                    pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                    required: 'Email is required',
+                    pattern: {
+                      value: GMAIL_PATTERN,
+                      message: 'Only @gmail.com email addresses are allowed',
+                    },
                   })}
                 />
               </Grid>
@@ -117,8 +159,16 @@ export default function RegisterPage() {
                   type="password"
                   InputLabelProps={{ shrink: true }}
                   error={!!errors.password}
-                  helperText={errors.password ? 'Password must be at least 6 characters' : ''}
-                  {...register('password', { required: true, minLength: 6 })}
+                  helperText={errors.password?.message || ''}
+                  InputProps={{ endAdornment: <InfoHint title={FIELD_RULES.password} /> }}
+                  {...register('password', {
+                    required: 'Password is required',
+                    minLength: { value: 8, message: 'Password must be at least 8 characters' },
+                    pattern: {
+                      value: PASSWORD_PATTERN,
+                      message: 'Must include letters, numbers, and at least one symbol',
+                    },
+                  })}
                 />
               </Grid>
               <Grid item xs={12} sm={6}>
@@ -126,6 +176,7 @@ export default function RegisterPage() {
                   fullWidth
                   label="Phone"
                   InputLabelProps={{ shrink: true }}
+                  InputProps={{ endAdornment: <InfoHint title={FIELD_RULES.phone} /> }}
                   {...register('phone')}
                 />
               </Grid>
@@ -134,6 +185,7 @@ export default function RegisterPage() {
                   fullWidth
                   label="Address"
                   InputLabelProps={{ shrink: true }}
+                  InputProps={{ endAdornment: <InfoHint title={FIELD_RULES.address} /> }}
                   {...register('address')}
                 />
               </Grid>
