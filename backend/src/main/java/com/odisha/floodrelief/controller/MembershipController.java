@@ -21,6 +21,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @Api(tags = "Membership")
 @RestController
 @RequestMapping("/membership")
@@ -80,5 +82,30 @@ public class MembershipController {
     @PreAuthorize("hasAnyRole('CEO', 'ADMIN')")
     public ResponseEntity<ApiResponse<MemberResponse>> approve(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success("Membership approved", membershipService.approveMembership(id)));
+    }
+
+    @ApiOperation("Reject membership application")
+    @PatchMapping("/{id}/reject")
+    @PreAuthorize("hasAnyRole('CEO', 'ADMIN')")
+    public ResponseEntity<ApiResponse<MemberResponse>> reject(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Membership rejected", membershipService.rejectMembership(id)));
+    }
+
+    @ApiOperation("Remove membership (revoke access)")
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('CEO', 'ADMIN')")
+    public ResponseEntity<ApiResponse<MemberResponse>> remove(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Membership removed", membershipService.removeMembership(id)));
+    }
+
+    @ApiOperation("Extend membership tenure")
+    @PatchMapping("/{id}/extend")
+    @PreAuthorize("hasAnyRole('CEO', 'ADMIN')")
+    public ResponseEntity<ApiResponse<MemberResponse>> extend(
+            @PathVariable Long id,
+            @RequestBody Map<String, Integer> body) {
+        int months = body.get("months") != null ? body.get("months") : 12;
+        return ResponseEntity.ok(ApiResponse.success(
+                "Membership extended", membershipService.extendMembership(id, months)));
     }
 }

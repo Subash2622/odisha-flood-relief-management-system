@@ -65,18 +65,24 @@ export const membershipApi = {
   getAll: (params) => api.get('/membership', { params }).then(unwrap),
   pending: (params) => api.get('/membership/pending', { params }).then(unwrap),
   approve: (id) => api.patch(`/membership/${id}/approve`).then(unwrap),
+  reject: (id) => api.patch(`/membership/${id}/reject`).then(unwrap),
+  remove: (id) => api.delete(`/membership/${id}`).then(unwrap),
+  extend: (id, months = 12) => api.patch(`/membership/${id}/extend`, { months }).then(unwrap),
   downloadCard: () => downloadBlob('/membership/my/card', 'membership-card.pdf'),
 };
 
 export const volunteerApi = {
   apply: () => api.post('/volunteers/apply').then(unwrap),
   my: () => api.get('/volunteers/my').then(unwrap),
+  updateWorkStatus: (data) => api.patch('/volunteers/work-status', data).then(unwrap),
   updateStatus: (data) => api.patch('/volunteers/work-status', data).then(unwrap),
   uploadPhotos: (formData) =>
     api.post('/volunteers/photos', formData, { headers: { 'Content-Type': 'multipart/form-data' } }).then(unwrap),
   getAll: (params) => api.get('/volunteers', { params }).then(unwrap),
   pending: (params) => api.get('/volunteers/pending', { params }).then(unwrap),
   approve: (id) => api.patch(`/volunteers/${id}/approve`).then(unwrap),
+  reject: (id) => api.patch(`/volunteers/${id}/reject`).then(unwrap),
+  remove: (id) => api.delete(`/volunteers/${id}`).then(unwrap),
   assign: (id, data) => api.patch(`/volunteers/${id}/assign`, data).then(unwrap),
 };
 

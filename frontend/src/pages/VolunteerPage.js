@@ -5,24 +5,25 @@
  * Copyright (c) 2026 Subash Chandra Sahoo. All rights reserved.
  */
 import { useEffect, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, Navigate } from 'react-router-dom';
 import { Box, Card, CardContent, Typography, Button, Alert, CircularProgress } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
 import { volunteerApi } from '../api/services';
 import PageHeader from '../components/common/PageHeader';
 
 export default function VolunteerPage() {
-  const { user, hasRole } = useAuth();
+  const { user, hasRole, getDashboardPath } = useAuth();
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(!!user);
+  const isCeo = hasRole('CEO');
 
   useEffect(() => {
-    if (!user) {
+    if (isCeo || !user) {
       setProfile(null);
       setChecking(false);
-      return;
+      return undefined;
     }
     let cancelled = false;
     setChecking(true);
@@ -37,7 +38,11 @@ export default function VolunteerPage() {
         if (!cancelled) setChecking(false);
       });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, isCeo]);
+
+  if (isCeo) {
+    return <Navigate to={getDashboardPath()} replace />;
+  }
 
   const apply = async () => {
     setLoading(true);

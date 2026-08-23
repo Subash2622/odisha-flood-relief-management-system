@@ -67,8 +67,13 @@ public class FloodReportController {
     public ResponseEntity<ApiResponse<FloodReportResponse>> updateStatus(
             @PathVariable Long id,
             @RequestBody Map<String, String> body) {
-        FloodReportStatus status = FloodReportStatus.valueOf(body.get("status"));
+        String statusValue = body != null ? body.get("status") : null;
+        if (statusValue == null || statusValue.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("status is required (PENDING, ACCEPTED, RESOLVED, REJECTED)"));
+        }
+        FloodReportStatus status = FloodReportStatus.valueOf(statusValue.trim().toUpperCase());
         return ResponseEntity.ok(ApiResponse.success(
+                "Flood report updated",
                 floodReportService.updateStatus(id, status, body.get("remarks"))));
     }
 }

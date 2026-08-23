@@ -87,6 +87,53 @@ public class VolunteerService {
     }
 
     @Transactional
+    public VolunteerResponse rejectVolunteer(Long volunteerId) {
+        Volunteer volunteer = volunteerRepository.findById(volunteerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Volunteer not found"));
+        volunteer.setStatus(ApprovalStatus.REJECTED);
+        removeVolunteerRole(volunteer.getUser());
+        volunteer = volunteerRepository.save(volunteer);
+        notificationRepository.save(Notification.builder()
+                .user(volunteer.getUser())
+                .title("Volunteer Application Rejected")
+                .message("Your volunteer application was rejected.")
+                .type("VOLUNTEER")
+                .build());
+        log.info("VOLUNTEER rejected: id={}", volunteerId);
+        return mapToResponse(volunteer);
+    }
+
+    @Transactional
+    public VolunteerResponse removeVolunteer(Long volunteerId) {
+        Volunteer volunteer = volunteerRepository.findById(volunteerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Volunteer not found"));
+        User user = volunteer.getUser();
+        removeVolunteerRole(user);
+        volunteerRepository.delete(volunteer);
+        notificationRepository.save(Notification.builder()
+                .user(user)
+                .title("Volunteer Access Removed")
+                .message("Your volunteer access has been removed by admin/CEO.")
+                .type("VOLUNTEER")
+                .build());
+        log.info("VOLUNTEER removed: id={} user={}", volunteerId, user.getUsername());
+        return VolunteerResponse.builder()
+                .id(volunteerId)
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .status(ApprovalStatus.REJECTED)
+                .build();
+    }
+
+    private void removeVolunteerRole(User user) {
+        if (user == null || user.getRoles() == null) {
+            return;
+        }
+        user.getRoles().removeIf(r -> r.getName() == RoleName.ROLE_VOLUNTEER);
+        userRepository.save(user);
+    }
+
+    @Transactional
     public VolunteerResponse assignVolunteer(Long volunteerId, String area, String district) {
         Volunteer volunteer = volunteerRepository.findById(volunteerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Volunteer not found"));
