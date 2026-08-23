@@ -10,6 +10,7 @@ import com.odisha.floodrelief.entity.enums.PaymentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -39,4 +40,8 @@ public interface DonationRepository extends JpaRepository<Donation, Long> {
 
     @Query("SELECT FUNCTION('MONTH', d.createdAt), SUM(d.amount) FROM Donation d WHERE d.status = 'SUCCESS' AND YEAR(d.createdAt) = :year GROUP BY FUNCTION('MONTH', d.createdAt)")
     List<Object[]> monthlyDonationsByYear(@Param("year") int year);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Donation d SET d.user = null WHERE d.user.id = :userId")
+    int clearUserReference(@Param("userId") Long userId);
 }

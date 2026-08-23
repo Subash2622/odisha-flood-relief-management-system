@@ -24,4 +24,6 @@ public interface PasswordResetOtpRepository extends JpaRepository<PasswordResetO
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE PasswordResetOtp o SET o.used = true WHERE o.user.id = :userId AND o.used = false")
     int invalidateAllForUser(@Param("userId") Long userId);
+
+    void deleteByUserId(Long userId);
 }

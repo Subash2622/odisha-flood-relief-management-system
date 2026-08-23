@@ -105,6 +105,7 @@ export const ceoApi = {
   users: (params) => api.get('/ceo/users', { params }).then(unwrap),
   createAdmin: (data) => api.post('/ceo/admins', data).then(unwrap),
   disableUser: (id) => api.patch(`/ceo/users/${id}/disable`).then(unwrap),
+  warnUser: (id, message) => api.post(`/ceo/users/${id}/warn`, { message }).then(unwrap),
   deleteUser: (id) => api.delete(`/ceo/users/${id}`).then(unwrap),
   organization: () => api.get('/ceo/organization').then(unwrap),
   updateOrganization: (formData) =>

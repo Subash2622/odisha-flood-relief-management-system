@@ -28,5 +28,7 @@ public class UserResponse {
     private String profileImage;
     private Boolean enabled;
     private List<String> roles;
+    private String membershipStatus;
+    private String volunteerStatus;
     private LocalDateTime createdAt;
 }

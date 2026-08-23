@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Box, Grid, Typography, Card, CardContent, Table, TableBody, TableCell,
   TableHead, TableRow, Button, Tabs, Tab, Dialog, DialogTitle, DialogContent,
-  DialogActions, TextField, Alert, MenuItem, Chip, Stack,
+  DialogActions, TextField, Alert, MenuItem, Chip, Stack, TablePagination,
 } from '@mui/material';
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import PeopleIcon from '@mui/icons-material/People';
@@ -40,11 +40,40 @@ function statusChip(status) {
   return <Chip size="small" label={status || '-'} color={color} />;
 }
 
+function roleLabel(role) {
+  return (role || '').replace(/^ROLE_/, '');
+}
+
+function roleChip(role) {
+  const label = roleLabel(role);
+  const color = label === 'CEO' ? 'secondary'
+    : label === 'ADMIN' ? 'error'
+      : label === 'MEMBER' ? 'success'
+        : label === 'VOLUNTEER' ? 'info'
+          : 'default';
+  return <Chip key={role} size="small" label={label} color={color} sx={{ mr: 0.5, mb: 0.5 }} />;
+}
+
+function accountTypeLabel(user) {
+  const roles = (user.roles || []).map(roleLabel);
+  if (roles.includes('CEO')) return 'CEO';
+  if (roles.includes('ADMIN')) return 'Admin';
+  const parts = [];
+  if (roles.includes('MEMBER') || user.membershipStatus) parts.push('Member');
+  if (roles.includes('VOLUNTEER') || user.volunteerStatus) parts.push('Volunteer');
+  if (parts.length === 0) return 'User';
+  return parts.join(' + ');
+}
+
 export default function CeoDashboard() {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [tab, setTab] = useState(0);
   const [users, setUsers] = useState([]);
+  const [userPage, setUserPage] = useState(0);
+  const [userRowsPerPage, setUserRowsPerPage] = useState(10);
+  const [userTotal, setUserTotal] = useState(0);
+  const [usersLoading, setUsersLoading] = useState(false);
   const [auditLogs, setAuditLogs] = useState([]);
   const [payments, setPayments] = useState([]);
   const [org, setOrg] = useState(null);
@@ -80,6 +109,17 @@ export default function CeoDashboard() {
     floodApi.getAll({ size: 50 }).then((d) => setFloodReports(d.content || [])).catch((e) => showErr(e, 'Failed to load flood reports'));
   }, []);
 
+  const loadUsers = useCallback(() => {
+    setUsersLoading(true);
+    ceoApi.users({ page: userPage, size: userRowsPerPage, sort: 'createdAt,desc' })
+      .then((d) => {
+        setUsers(d.content || []);
+        setUserTotal(d.totalElements || 0);
+      })
+      .catch((e) => showErr(e, 'Failed to load users'))
+      .finally(() => setUsersLoading(false));
+  }, [userPage, userRowsPerPage]);
+
   const loadPopups = () => ceoApi.popups().then(setPopups).catch(() => {});
 
   useEffect(() => {
@@ -91,11 +131,11 @@ export default function CeoDashboard() {
     if (tab === 1) loadFloodReports();
     if (tab === 2) loadMembers();
     if (tab === 3) loadVolunteers();
-    if (tab === 4) ceoApi.users({ size: 50 }).then((d) => setUsers(d.content || [])).catch(() => {});
+    if (tab === 4) loadUsers();
     if (tab === 5) ceoApi.auditLogs({ size: 30 }).then((d) => setAuditLogs(d.content || [])).catch(() => {});
     if (tab === 6) ceoApi.payments({ size: 30 }).then((d) => setPayments(d.content || [])).catch(() => {});
     if (tab === 8) loadPopups();
-  }, [tab, loadFloodReports, loadMembers, loadVolunteers]);
+  }, [tab, loadFloodReports, loadMembers, loadVolunteers, loadUsers]);
 
   const exportExcel = async () => { await ceoApi.exportDonationsExcel(); };
   const exportPdf = async () => { await ceoApi.exportDonationsPdf(); };
@@ -187,6 +227,7 @@ export default function CeoDashboard() {
         <Button variant="contained" color="error" onClick={() => setTab(1)}>Flood Reports</Button>
         <Button variant="contained" onClick={() => setTab(2)}>Manage Members</Button>
         <Button variant="contained" color="success" onClick={() => setTab(3)}>Manage Volunteers</Button>
+        <Button variant="contained" color="info" onClick={() => setTab(4)}>All Users</Button>
         <Button variant="outlined" onClick={() => navigate('/dashboard/admin')}>Admin Approvals Page</Button>
         <Button variant="contained" onClick={exportExcel}>Donations Excel</Button>
         <Button variant="contained" color="secondary" onClick={exportPdf}>Donations PDF</Button>
@@ -381,30 +422,107 @@ export default function CeoDashboard() {
 
       {tab === 4 && (
         <Card><CardContent>
+          <Typography variant="h6" gutterBottom>
+            All Registered Users — Account Type & Status
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            View every registered account in one place: User / Member / Volunteer roles, membership & volunteer approval status, and whether the account is active.
+          </Typography>
           <Table size="small">
-            <TableHead><TableRow><TableCell>Username</TableCell><TableCell>Name</TableCell><TableCell>Roles</TableCell><TableCell>Actions</TableCell></TableRow></TableHead>
+            <TableHead>
+              <TableRow>
+                <TableCell>Username</TableCell>
+                <TableCell>Name</TableCell>
+                <TableCell>Email</TableCell>
+                <TableCell>Account Type</TableCell>
+                <TableCell>Roles</TableCell>
+                <TableCell>Membership</TableCell>
+                <TableCell>Volunteer</TableCell>
+                <TableCell>Account</TableCell>
+                <TableCell>Joined</TableCell>
+                <TableCell>Actions</TableCell>
+              </TableRow>
+            </TableHead>
             <TableBody>
-              {users.map((u) => (
+              {usersLoading ? (
+                <TableRow><TableCell colSpan={10} align="center">Loading users...</TableCell></TableRow>
+              ) : users.length === 0 ? (
+                <TableRow><TableCell colSpan={10} align="center">No users found</TableCell></TableRow>
+              ) : users.map((u) => (
                 <TableRow key={u.id}>
                   <TableCell>{u.username}</TableCell>
                   <TableCell>{u.fullName}</TableCell>
-                  <TableCell>{(u.roles || []).map((r) => r.replace('ROLE_', '')).join(', ')}</TableCell>
+                  <TableCell>{u.email}</TableCell>
                   <TableCell>
-                    <Button size="small" color="warning" onClick={() =>
-                      ceoApi.disableUser(u.id).then(() => { showOk('User disabled'); ceoApi.users({ size: 50 }).then((d) => setUsers(d.content || [])); }).catch((e) => showErr(e, 'Disable failed'))
-                    }>Disable</Button>
-                    {!u.roles?.some((r) => r === 'ROLE_CEO' || r === 'CEO') && (
-                      <Button size="small" color="error" onClick={() => {
-                        if (window.confirm(`Delete user ${u.username}?`)) {
-                          ceoApi.deleteUser(u.id).then(() => { showOk('User deleted'); ceoApi.users({ size: 50 }).then((d) => setUsers(d.content || [])); }).catch((e) => showErr(e, 'Delete failed'));
-                        }
-                      }}>Delete</Button>
-                    )}
+                    <Chip size="small" label={accountTypeLabel(u)} color="primary" variant="outlined" />
+                  </TableCell>
+                  <TableCell>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap' }}>
+                      {(u.roles || []).map(roleChip)}
+                    </Box>
+                  </TableCell>
+                  <TableCell>
+                    {u.membershipStatus ? statusChip(u.membershipStatus) : <Chip size="small" label="—" variant="outlined" />}
+                  </TableCell>
+                  <TableCell>
+                    {u.volunteerStatus ? statusChip(u.volunteerStatus) : <Chip size="small" label="—" variant="outlined" />}
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={u.enabled === false ? 'Disabled' : 'Active'}
+                      color={u.enabled === false ? 'error' : 'success'}
+                    />
+                  </TableCell>
+                  <TableCell>{u.createdAt ? String(u.createdAt).substring(0, 10) : '—'}</TableCell>
+                  <TableCell>
+                    <Stack direction="row" spacing={0.5}>
+                      {u.enabled !== false && (
+                        <Button
+                          size="small"
+                          color="warning"
+                          onClick={() =>
+                            ceoApi.disableUser(u.id)
+                              .then(() => { showOk('User disabled'); loadUsers(); })
+                              .catch((e) => showErr(e, 'Disable failed'))
+                          }
+                        >
+                          Disable
+                        </Button>
+                      )}
+                      {!u.roles?.some((r) => roleLabel(r) === 'CEO') && (
+                        <Button
+                          size="small"
+                          color="error"
+                          onClick={() => {
+                            if (window.confirm(`Delete user ${u.username}?`)) {
+                              ceoApi.deleteUser(u.id)
+                                .then(() => { showOk('User deleted'); loadUsers(); })
+                                .catch((e) => showErr(e, 'Delete failed'));
+                            }
+                          }}
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </Stack>
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
+          <TablePagination
+            component="div"
+            count={userTotal}
+            page={userPage}
+            onPageChange={(_, newPage) => setUserPage(newPage)}
+            rowsPerPage={userRowsPerPage}
+            onRowsPerPageChange={(e) => {
+              setUserRowsPerPage(parseInt(e.target.value, 10));
+              setUserPage(0);
+            }}
+            rowsPerPageOptions={[5, 10, 25, 50]}
+          />
         </CardContent></Card>
       )}
 
