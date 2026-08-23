@@ -5,15 +5,23 @@
  * Copyright (c) 2026 Subash Chandra Sahoo. All rights reserved.
  */
 import { useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { Box, Card, CardContent, TextField, Button, Alert } from '@mui/material';
 import { useForm } from 'react-hook-form';
 import { publicApi } from '../api/services';
+import { useAuth } from '../context/AuthContext';
 import PageHeader from '../components/common/PageHeader';
 
 export default function ContactPage() {
+  const { hasRole, getDashboardPath } = useAuth();
   const { register, handleSubmit, reset } = useForm();
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
+
+  // Contact Us is for public visitors — CEO should use the dashboard instead
+  if (hasRole('CEO')) {
+    return <Navigate to={getDashboardPath()} replace />;
+  }
 
   const onSubmit = async (data) => {
     setError('');

@@ -10,6 +10,7 @@ import com.odisha.floodrelief.dto.response.FloodReportResponse;
 import com.odisha.floodrelief.entity.FloodReport;
 import com.odisha.floodrelief.entity.User;
 import com.odisha.floodrelief.entity.enums.FloodReportStatus;
+import com.odisha.floodrelief.exception.BadRequestException;
 import com.odisha.floodrelief.exception.ResourceNotFoundException;
 import com.odisha.floodrelief.repository.FloodReportRepository;
 import com.odisha.floodrelief.repository.UserRepository;
@@ -66,14 +67,21 @@ public class FloodReportService {
 
     @Transactional
     public FloodReportResponse updateStatus(Long id, FloodReportStatus status, String remarks) {
+        if (status == null) {
+            throw new BadRequestException("Status is required");
+        }
         FloodReport report = floodReportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Flood report not found"));
 
         report.setStatus(status);
         report.setAdminRemarks(remarks);
 
-        UserPrincipal principal = (UserPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        userRepository.findById(principal.getId()).ifPresent(report::setHandledBy);
+        try {
+            UserPrincipal principal = (UserPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            userRepository.findById(principal.getId()).ifPresent(report::setHandledBy);
+        } catch (Exception e) {
+            log.warn("Could not set flood report handler: {}", e.getMessage());
+        }
 
         FloodReport saved = floodReportRepository.save(report);
         log.info("FLOOD_REPORT status updated: id={} status={}", saved.getId(), status);

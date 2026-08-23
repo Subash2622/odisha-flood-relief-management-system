@@ -45,6 +45,14 @@ export default function Navbar() {
 
   const closeMenu = () => setAnchorEl(null);
 
+  // Public visitor pages — hide for CEO (internal staff)
+  const visibleNavLinks = navLinks.filter((link) => {
+    if (hasRole('CEO') && (link.path === '/contact' || link.path === '/volunteer' || link.path === '/membership')) {
+      return false;
+    }
+    return true;
+  });
+
   return (
     <>
       <AppBar position="sticky" elevation={1}>
@@ -54,19 +62,29 @@ export default function Navbar() {
               <MenuIcon />
             </IconButton>
           )}
-          <WaterDropIcon sx={{ mr: 1 }} />
-          <Typography
-            variant="h6"
+          <Box
             component={RouterLink}
             to="/"
-            sx={{ flexGrow: 1, textDecoration: 'none', color: 'inherit', fontWeight: 700 }}
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              textDecoration: 'none',
+              color: 'inherit',
+              mr: 2,
+              flexShrink: 0,
+              cursor: 'pointer',
+            }}
           >
-            Odisha Flood Relief
-          </Typography>
+            <WaterDropIcon sx={{ mr: 1 }} />
+            <Typography variant="h6" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+              Odisha Flood Relief
+            </Typography>
+          </Box>
+          <Box sx={{ flexGrow: 1 }} />
 
           {!isMobile && (
             <Box sx={{ display: 'flex', gap: 0.5, mr: 2 }}>
-              {navLinks.map((link) => (
+              {visibleNavLinks.map((link) => (
                 <Button key={link.path} color="inherit" component={RouterLink} to={link.path} size="small">
                   {link.label}
                 </Button>
@@ -120,7 +138,7 @@ export default function Navbar() {
 
       <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
         <List sx={{ width: 250, pt: 2 }}>
-          {navLinks.map((link) => (
+          {visibleNavLinks.map((link) => (
             <ListItem button key={link.path} component={RouterLink} to={link.path} onClick={() => setDrawerOpen(false)}>
               <ListItemText primary={link.label} />
             </ListItem>

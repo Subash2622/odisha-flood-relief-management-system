@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import {
   Box, Grid, Typography, Card, CardContent, Table, TableBody, TableCell,
   TableHead, TableRow, Button, Tabs, Tab, Dialog, DialogTitle, DialogContent,
-  DialogActions, TextField, MenuItem, Alert,
+  DialogActions, TextField, MenuItem, Alert, Stack, Chip,
 } from '@mui/material';
 import { dashboardApi, membershipApi, volunteerApi, floodApi, reliefApi } from '../../api/services';
 import StatCard from '../../components/common/StatCard';
@@ -26,24 +26,50 @@ export default function AdminDashboard() {
   const [reliefOpen, setReliefOpen] = useState(false);
   const [reliefForm, setReliefForm] = useState({ itemType: 'FOOD_KITS', quantity: 1, village: '', district: '' });
   const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+
+  const showOk = (text) => { setErr(''); setMsg(text); };
+  const showErr = (e, fallback) => setErr(e?.response?.data?.message || fallback);
+
+  const refreshStats = () => dashboardApi.admin().then(setStats).catch(() => {});
+  const loadMembers = () => membershipApi.pending({ size: 50 }).then((d) => setPendingMembers(d.content || [])).catch((e) => showErr(e, 'Failed to load members'));
+  const loadVolunteers = () => volunteerApi.pending({ size: 50 }).then((d) => setPendingVolunteers(d.content || [])).catch((e) => showErr(e, 'Failed to load volunteers'));
+  const loadFlood = () => floodApi.getAll({ size: 50 }).then((d) => setFloodReports(d.content || [])).catch((e) => showErr(e, 'Failed to load flood reports'));
+  const loadRelief = () => reliefApi.history({ size: 50 }).then((d) => setReliefHistory(d.content || [])).catch(() => {});
 
   useEffect(() => {
-    dashboardApi.admin().then(setStats).catch(() => {});
+    refreshStats();
   }, []);
 
   useEffect(() => {
-    if (tab === 0) membershipApi.pending({ size: 20 }).then((d) => setPendingMembers(d.content || [])).catch(() => {});
-    if (tab === 1) volunteerApi.pending({ size: 20 }).then((d) => setPendingVolunteers(d.content || [])).catch(() => {});
-    if (tab === 2) floodApi.getAll({ size: 20 }).then((d) => setFloodReports(d.content || [])).catch(() => {});
-    if (tab === 3) reliefApi.history({ size: 20 }).then((d) => setReliefHistory(d.content || [])).catch(() => {});
+    if (tab === 0) loadMembers();
+    if (tab === 1) loadVolunteers();
+    if (tab === 2) loadFlood();
+    if (tab === 3) loadRelief();
   }, [tab]);
 
   const distribute = async () => {
-    const formData = new FormData();
-    formData.append('distribution', new Blob([JSON.stringify(reliefForm)], { type: 'application/json' }));
-    await reliefApi.distribute(formData);
-    setReliefOpen(false);
-    setMsg('Relief distribution recorded');
+    try {
+      const formData = new FormData();
+      formData.append('distribution', new Blob([JSON.stringify(reliefForm)], { type: 'application/json' }));
+      await reliefApi.distribute(formData);
+      setReliefOpen(false);
+      showOk('Relief distribution recorded');
+      loadRelief();
+    } catch (e) {
+      showErr(e, 'Failed to record distribution');
+    }
+  };
+
+  const updateFlood = async (id, status) => {
+    try {
+      await floodApi.updateStatus(id, { status, remarks: `Updated by admin to ${status}` });
+      showOk(`Flood report marked as ${status}`);
+      loadFlood();
+      refreshStats();
+    } catch (e) {
+      showErr(e, 'Failed to update flood report');
+    }
   };
 
   if (!stats) return <Typography>Loading admin dashboard...</Typography>;
@@ -52,6 +78,7 @@ export default function AdminDashboard() {
     <Box>
       <PageHeader title="Admin Dashboard" subtitle="Manage approvals, flood reports, and relief distribution" />
       {msg && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setMsg('')}>{msg}</Alert>}
+      {err && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setErr('')}>{err}</Alert>}
 
       <Grid container spacing={2} mb={3}>
         <Grid item xs={6} md={4}><StatCard title="Pending Members" value={stats.pendingMembers} color="warning.main" /></Grid>
@@ -80,24 +107,22 @@ export default function AdminDashboard() {
                 <TableRow key={m.id}>
                   <TableCell>{m.fullName}</TableCell>
                   <TableCell>{m.email}</TableCell>
-                  <TableCell>{m.status}</TableCell>
+                  <TableCell><Chip size="small" label={m.status} color="warning" /></TableCell>
                   <TableCell>
-                    <Button
-                      size="small"
-                      variant="contained"
-                      onClick={() =>
-                        membershipApi.approve(m.id).then(() => {
-                          setMsg('Member approved');
-                          membershipApi.pending({ size: 20 }).then((d) => setPendingMembers(d.content || []));
-                          dashboardApi.admin().then(setStats).catch(() => {});
-                        })
-                      }
-                    >
-                      Approve
-                    </Button>
+                    <Stack direction="row" spacing={0.5}>
+                      <Button size="small" variant="contained" color="success" onClick={() =>
+                        membershipApi.approve(m.id).then(() => { showOk('Member approved'); loadMembers(); refreshStats(); }).catch((e) => showErr(e, 'Approve failed'))
+                      }>Approve</Button>
+                      <Button size="small" color="error" onClick={() =>
+                        membershipApi.reject(m.id).then(() => { showOk('Member rejected'); loadMembers(); refreshStats(); }).catch((e) => showErr(e, 'Reject failed'))
+                      }>Reject</Button>
+                    </Stack>
                   </TableCell>
                 </TableRow>
               ))}
+              {pendingMembers.length === 0 && (
+                <TableRow><TableCell colSpan={4} align="center">No pending memberships</TableCell></TableRow>
+              )}
             </TableBody>
           </Table>
         </CardContent></Card>
@@ -112,13 +137,22 @@ export default function AdminDashboard() {
                 <TableRow key={v.id}>
                   <TableCell>{v.fullName}</TableCell>
                   <TableCell>{v.email}</TableCell>
-                  <TableCell>{v.status}</TableCell>
+                  <TableCell><Chip size="small" label={v.status} color="warning" /></TableCell>
                   <TableCell>
-                    <Button size="small" onClick={() => volunteerApi.approve(v.id).then(() => setMsg('Volunteer approved'))}>Approve</Button>
-                    <Button size="small" onClick={() => volunteerApi.assign(v.id, { area: 'Relief Camp', district: 'Cuttack' })}>Assign</Button>
+                    <Stack direction="row" spacing={0.5}>
+                      <Button size="small" variant="contained" color="success" onClick={() =>
+                        volunteerApi.approve(v.id).then(() => { showOk('Volunteer approved'); loadVolunteers(); refreshStats(); }).catch((e) => showErr(e, 'Approve failed'))
+                      }>Approve</Button>
+                      <Button size="small" color="error" onClick={() =>
+                        volunteerApi.reject(v.id).then(() => { showOk('Volunteer rejected'); loadVolunteers(); refreshStats(); }).catch((e) => showErr(e, 'Reject failed'))
+                      }>Reject</Button>
+                    </Stack>
                   </TableCell>
                 </TableRow>
               ))}
+              {pendingVolunteers.length === 0 && (
+                <TableRow><TableCell colSpan={4} align="center">No pending volunteers</TableCell></TableRow>
+              )}
             </TableBody>
           </Table>
         </CardContent></Card>
@@ -134,13 +168,19 @@ export default function AdminDashboard() {
                   <TableCell>{r.village}</TableCell>
                   <TableCell>{r.district}</TableCell>
                   <TableCell>{r.urgency}</TableCell>
-                  <TableCell>{r.status}</TableCell>
+                  <TableCell><Chip size="small" label={r.status} /></TableCell>
                   <TableCell>
-                    <Button size="small" onClick={() => floodApi.updateStatus(r.id, { status: 'ACCEPTED' })}>Accept</Button>
-                    <Button size="small" onClick={() => floodApi.updateStatus(r.id, { status: 'RESOLVED' })}>Resolve</Button>
+                    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                      <Button size="small" variant="contained" color="success" onClick={() => updateFlood(r.id, 'ACCEPTED')}>Accept</Button>
+                      <Button size="small" variant="contained" onClick={() => updateFlood(r.id, 'RESOLVED')}>Resolve</Button>
+                      <Button size="small" color="error" onClick={() => updateFlood(r.id, 'REJECTED')}>Reject</Button>
+                    </Stack>
                   </TableCell>
                 </TableRow>
               ))}
+              {floodReports.length === 0 && (
+                <TableRow><TableCell colSpan={5} align="center">No flood reports</TableCell></TableRow>
+              )}
             </TableBody>
           </Table>
         </CardContent></Card>

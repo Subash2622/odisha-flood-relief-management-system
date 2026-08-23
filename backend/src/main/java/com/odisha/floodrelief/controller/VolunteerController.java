@@ -81,6 +81,20 @@ public class VolunteerController {
         return ResponseEntity.ok(ApiResponse.success("Volunteer approved", volunteerService.approveVolunteer(id)));
     }
 
+    @ApiOperation("Reject volunteer application")
+    @PatchMapping("/{id}/reject")
+    @PreAuthorize("hasAnyRole('CEO', 'ADMIN')")
+    public ResponseEntity<ApiResponse<VolunteerResponse>> reject(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Volunteer rejected", volunteerService.rejectVolunteer(id)));
+    }
+
+    @ApiOperation("Remove volunteer")
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('CEO', 'ADMIN')")
+    public ResponseEntity<ApiResponse<VolunteerResponse>> remove(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Volunteer removed", volunteerService.removeVolunteer(id)));
+    }
+
     @ApiOperation("Assign volunteer to area")
     @PatchMapping("/{id}/assign")
     @PreAuthorize("hasAnyRole('CEO', 'ADMIN')")
