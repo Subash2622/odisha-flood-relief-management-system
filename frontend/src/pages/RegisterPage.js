@@ -16,17 +16,18 @@ import { authApi } from '../api/services';
 import PageHeader from '../components/common/PageHeader';
 
 const FIELD_RULES = {
-  username: 'Alphanumeric only, and must include at least one uppercase letter (e.g. User123).',
-  fullName: 'Enter your full name as it should appear on your profile.',
+  username: 'Letters and numbers only (no spaces or symbols), and must include at least one uppercase letter (e.g. User123).',
+  fullName: 'Letters and numbers only (no spaces or symbols), and must include at least one uppercase letter (e.g. Subash1).',
   email: 'Only Gmail addresses are allowed (must end with @gmail.com).',
   password: 'Minimum 8 characters, with letters, numbers, and at least one symbol (e.g. Pass@123).',
-  phone: 'Optional. Enter a valid phone number if you want to share one.',
+  phone: 'Exactly 10 digits only (e.g. 9876543210). No spaces or symbols.',
   address: 'Optional. Enter your address if you want to share it.',
 };
 
-const USERNAME_PATTERN = /^(?=.*[A-Z])[A-Za-z0-9]+$/;
+const ALPHANUMERIC_WITH_UPPERCASE = /^(?=.*[A-Z])[A-Za-z0-9]+$/;
 const GMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@gmail\.com$/i;
 const PASSWORD_PATTERN = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+const PHONE_PATTERN = /^\d{10}$/;
 
 function InfoHint({ title }) {
   return (
@@ -70,7 +71,7 @@ export default function RegisterPage() {
         fullName: data.fullName.trim(),
         email: data.email.trim().toLowerCase(),
         password: data.password,
-        phone: data.phone?.trim() || null,
+        phone: data.phone.trim(),
         address: data.address?.trim() || null,
       });
       setSuccess(true);
@@ -117,8 +118,8 @@ export default function RegisterPage() {
                     required: 'Username is required',
                     minLength: { value: 3, message: 'Username must be at least 3 characters' },
                     pattern: {
-                      value: USERNAME_PATTERN,
-                      message: 'Must be alphanumeric with at least one uppercase letter',
+                      value: ALPHANUMERIC_WITH_UPPERCASE,
+                      message: 'Only alphanumeric allowed, with at least one uppercase letter',
                     },
                   })}
                 />
@@ -131,7 +132,14 @@ export default function RegisterPage() {
                   error={!!errors.fullName}
                   helperText={errors.fullName?.message || ''}
                   InputProps={{ endAdornment: <InfoHint title={FIELD_RULES.fullName} /> }}
-                  {...register('fullName', { required: 'Full name is required' })}
+                  {...register('fullName', {
+                    required: 'Full name is required',
+                    minLength: { value: 3, message: 'Full name must be at least 3 characters' },
+                    pattern: {
+                      value: ALPHANUMERIC_WITH_UPPERCASE,
+                      message: 'Only alphanumeric allowed, with at least one uppercase letter',
+                    },
+                  })}
                 />
               </Grid>
               <Grid item xs={12}>
@@ -175,9 +183,18 @@ export default function RegisterPage() {
                 <TextField
                   fullWidth
                   label="Phone"
+                  inputProps={{ maxLength: 10, inputMode: 'numeric', pattern: '[0-9]*' }}
                   InputLabelProps={{ shrink: true }}
+                  error={!!errors.phone}
+                  helperText={errors.phone?.message || ''}
                   InputProps={{ endAdornment: <InfoHint title={FIELD_RULES.phone} /> }}
-                  {...register('phone')}
+                  {...register('phone', {
+                    required: 'Phone number is required',
+                    pattern: {
+                      value: PHONE_PATTERN,
+                      message: 'Phone number must be exactly 10 digits',
+                    },
+                  })}
                 />
               </Grid>
               <Grid item xs={12} sm={6}>

@@ -15,4 +15,6 @@ import java.util.Optional;
 public interface MembershipCardRepository extends JpaRepository<MembershipCard, Long> {
 
     Optional<MembershipCard> findByMemberId(Long memberId);
+
+    void deleteByMemberId(Long memberId);
 }

@@ -18,7 +18,7 @@ public class RegisterRequest {
     @Size(min = 3, max = 50, message = "Username must be between 3 and 50 characters")
     @Pattern(
             regexp = "^(?=.*[A-Z])[A-Za-z0-9]+$",
-            message = "Username must be alphanumeric with at least one uppercase letter"
+            message = "Username must be alphanumeric only, with at least one uppercase letter"
     )
     private String username;
 
@@ -39,8 +39,16 @@ public class RegisterRequest {
     private String password;
 
     @NotBlank(message = "Full name is required")
+    @Size(min = 3, max = 100, message = "Full name must be between 3 and 100 characters")
+    @Pattern(
+            regexp = "^(?=.*[A-Z])[A-Za-z0-9]+$",
+            message = "Full name must be alphanumeric with at least one uppercase letter"
+    )
     private String fullName;
 
+    @NotBlank(message = "Phone number is required")
+    @Pattern(regexp = "^\\d{10}$", message = "Phone number must be exactly 10 digits")
     private String phone;
+
     private String address;
 }

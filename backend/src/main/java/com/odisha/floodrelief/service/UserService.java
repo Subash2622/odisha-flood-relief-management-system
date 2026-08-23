@@ -6,13 +6,26 @@ package com.odisha.floodrelief.service;
 // Copyright (c) 2026 Subash Chandra Sahoo. All rights reserved.
 
 import com.odisha.floodrelief.dto.response.UserResponse;
+import com.odisha.floodrelief.entity.Notification;
 import com.odisha.floodrelief.entity.Role;
 import com.odisha.floodrelief.entity.User;
 import com.odisha.floodrelief.entity.enums.RoleName;
 import com.odisha.floodrelief.exception.BadRequestException;
 import com.odisha.floodrelief.exception.ResourceNotFoundException;
+import com.odisha.floodrelief.repository.AnnouncementRepository;
+import com.odisha.floodrelief.repository.AuditLogRepository;
+import com.odisha.floodrelief.repository.CampaignRepository;
+import com.odisha.floodrelief.repository.DonationRepository;
+import com.odisha.floodrelief.repository.FloodReportRepository;
+import com.odisha.floodrelief.repository.HomePopupRepository;
+import com.odisha.floodrelief.repository.MemberRepository;
+import com.odisha.floodrelief.repository.MembershipCardRepository;
+import com.odisha.floodrelief.repository.NotificationRepository;
+import com.odisha.floodrelief.repository.PasswordResetOtpRepository;
+import com.odisha.floodrelief.repository.ReliefDistributionRepository;
 import com.odisha.floodrelief.repository.RoleRepository;
 import com.odisha.floodrelief.repository.UserRepository;
+import com.odisha.floodrelief.repository.VolunteerRepository;
 import com.odisha.floodrelief.security.UserPrincipal;
 import com.odisha.floodrelief.util.AuditLogUtil;
 import com.odisha.floodrelief.util.FileStorageUtil;
@@ -36,22 +49,43 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final MemberRepository memberRepository;
+    private final MembershipCardRepository membershipCardRepository;
+    private final VolunteerRepository volunteerRepository;
+    private final NotificationRepository notificationRepository;
+    private final PasswordResetOtpRepository passwordResetOtpRepository;
+    private final DonationRepository donationRepository;
+    private final FloodReportRepository floodReportRepository;
+    private final AuditLogRepository auditLogRepository;
+    private final CampaignRepository campaignRepository;
+    private final AnnouncementRepository announcementRepository;
+    private final HomePopupRepository homePopupRepository;
+    private final ReliefDistributionRepository reliefDistributionRepository;
     private final AuthService authService;
     private final PasswordEncoder passwordEncoder;
     private final FileStorageUtil fileStorageUtil;
     private final AuditLogUtil auditLogUtil;
 
     public Page<UserResponse> getAllUsers(Pageable pageable) {
-        return userRepository.findAll(pageable).map(authService::mapToUserResponse);
+        return userRepository.findAllByOrderByCreatedAtDesc(pageable).map(this::toDetailedUserResponse);
     }
 
     public Page<UserResponse> searchUsers(String keyword, Pageable pageable) {
-        return userRepository.searchUsers(keyword, pageable).map(authService::mapToUserResponse);
+        return userRepository.searchUsers(keyword, pageable).map(this::toDetailedUserResponse);
     }
 
     public UserResponse getUserById(Long id) {
-        return authService.mapToUserResponse(userRepository.findById(id)
+        return toDetailedUserResponse(userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found")));
+    }
+
+    private UserResponse toDetailedUserResponse(User user) {
+        UserResponse response = authService.mapToUserResponse(user);
+        memberRepository.findByUserId(user.getId())
+                .ifPresent(member -> response.setMembershipStatus(member.getStatus().name()));
+        volunteerRepository.findByUserId(user.getId())
+                .ifPresent(volunteer -> response.setVolunteerStatus(volunteer.getStatus().name()));
+        return response;
     }
 
     @Transactional
@@ -100,28 +134,82 @@ public class UserService {
     public void disableUser(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-
-        boolean isCeo = user.getRoles().stream()
-                .anyMatch(r -> r.getName() == RoleName.ROLE_CEO);
-        if (isCeo) {
-            throw new BadRequestException("Cannot disable CEO account");
-        }
+        ensureNotCeo(user);
 
         user.setEnabled(false);
         userRepository.save(user);
+        auditLogUtil.log(user, "DISABLE_USER", "User", user.getId(), "User disabled by CEO");
+    }
+
+    @Transactional
+    public void warnUser(Long userId, String message) {
+        if (message == null || message.trim().isEmpty()) {
+            throw new BadRequestException("Warning message is required");
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        ensureNotCeo(user);
+
+        String text = message.trim();
+        notificationRepository.save(Notification.builder()
+                .user(user)
+                .title("Warning from CEO")
+                .message(text)
+                .type("WARNING")
+                .build());
+
+        auditLogUtil.log(user, "WARN_USER", "User", user.getId(), text);
+        log.info("CEO warning sent to user id={} username={}", user.getId(), user.getUsername());
     }
 
     @Transactional
     public void deleteUser(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        ensureNotCeo(user);
 
+        String username = user.getUsername();
+        Long id = user.getId();
+
+        // Remove membership + card
+        memberRepository.findByUserId(id).ifPresent(member -> {
+            membershipCardRepository.deleteByMemberId(member.getId());
+            memberRepository.delete(member);
+        });
+
+        // Remove volunteer + unlink relief rows
+        volunteerRepository.findByUserId(id).ifPresent(volunteer -> {
+            reliefDistributionRepository.clearVolunteerReference(volunteer.getId());
+            volunteerRepository.delete(volunteer);
+        });
+
+        // Delete owned rows that require a user
+        notificationRepository.deleteByUserId(id);
+        passwordResetOtpRepository.deleteByUserId(id);
+
+        // Detach optional FK references so history is kept
+        donationRepository.clearUserReference(id);
+        floodReportRepository.clearUserReference(id);
+        floodReportRepository.clearHandledByReference(id);
+        auditLogRepository.clearUserReference(id);
+        campaignRepository.clearCreatedByReference(id);
+        announcementRepository.clearCreatedByReference(id);
+        homePopupRepository.clearCreatedByReference(id);
+        reliefDistributionRepository.clearDistributedByReference(id);
+
+        user.getRoles().clear();
+        userRepository.save(user);
+        userRepository.delete(user);
+
+        log.info("CEO deleted user id={} username={}", id, username);
+    }
+
+    private void ensureNotCeo(User user) {
         boolean isCeo = user.getRoles().stream()
                 .anyMatch(r -> r.getName() == RoleName.ROLE_CEO);
         if (isCeo) {
-            throw new BadRequestException("Cannot delete CEO account");
+            throw new BadRequestException("Cannot modify or delete the CEO account");
         }
-
-        userRepository.delete(user);
     }
 }

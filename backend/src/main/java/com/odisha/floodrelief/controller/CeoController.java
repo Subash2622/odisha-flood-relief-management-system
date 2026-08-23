@@ -49,10 +49,17 @@ public class CeoController {
         return ResponseEntity.ok(ApiResponse.success("User disabled", null));
     }
 
-    @ApiOperation("Delete user")
+    @ApiOperation("Send warning message to user")
+    @PostMapping("/users/{id}/warn")
+    public ResponseEntity<ApiResponse<String>> warnUser(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        userService.warnUser(id, body != null ? body.get("message") : null);
+        return ResponseEntity.ok(ApiResponse.success("Warning sent to user", null));
+    }
+
+    @ApiOperation("Delete user permanently")
     @DeleteMapping("/users/{id}")
     public ResponseEntity<ApiResponse<String>> deleteUser(@PathVariable Long id) {
         userService.deleteUser(id);
-        return ResponseEntity.ok(ApiResponse.success("User deleted", null));
+        return ResponseEntity.ok(ApiResponse.success("User deleted permanently", null));
     }
 }
