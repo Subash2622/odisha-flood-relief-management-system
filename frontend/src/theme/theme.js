@@ -1,4 +1,5 @@
 import { createTheme } from '@mui/material/styles';
+console.log('Theme module loaded');
 
 export const getTheme = (mode) =>
   createTheme({
